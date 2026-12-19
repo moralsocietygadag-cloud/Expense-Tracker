@@ -1409,6 +1409,14 @@ async function startServer() {
   });
   app.use(['/api/ai/assistant', '/api/ai/scan-receipt'], aiRateLimiter);
 
+  app.get('/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      service: 'Expense Tracker API',
+      status: 'healthy',
+    });
+  });
+
   app.get('/api/health', (_req: Request, res: Response) => {
     const { url, anonKey } = getSupabaseConfig();
     res.json({ ok: true, supabaseConfigured: Boolean(url && anonKey) });
