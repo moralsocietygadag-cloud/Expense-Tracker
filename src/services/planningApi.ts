@@ -7,7 +7,7 @@ import {
   RecurringItem,
   RecurringKind,
 } from '../types/expense';
-import { MUTATION_HEADERS, parseJsonResponse } from './apiClient';
+import { apiFetch, MUTATION_HEADERS, parseJsonResponse } from './apiClient';
 
 export interface RecurringPayload {
   kind: RecurringKind;
@@ -49,9 +49,8 @@ const DELETE_HEADERS = {
 // --- Recurring Transactions & Bill Reminders ---
 
 export async function fetchRecurringFromDb(): Promise<RecurringItem[]> {
-  const response = await fetch('/api/recurring', {
+  const response = await apiFetch('/api/recurring', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ recurringItems: RecurringItem[] }>(
@@ -63,9 +62,8 @@ export async function fetchRecurringFromDb(): Promise<RecurringItem[]> {
 export async function createRecurringInDb(
   payload: RecurringPayload
 ): Promise<RecurringItem> {
-  const response = await fetch('/api/recurring', {
+  const response = await apiFetch('/api/recurring', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -79,9 +77,8 @@ export async function updateRecurringInDb(
   id: string,
   payload: RecurringPayload
 ): Promise<RecurringItem> {
-  const response = await fetch(`/api/recurring/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/recurring/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -99,12 +96,11 @@ export async function processRecurringInDb(
   createdExpense: Expense | null;
   createdIncome: Income | null;
 }> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/recurring/${encodeURIComponent(id)}/process`,
     {
       method: 'POST',
-      credentials: 'same-origin',
-      headers: MUTATION_HEADERS,
+        headers: MUTATION_HEADERS,
       body: JSON.stringify(date ? { date } : {}),
     }
   );
@@ -116,9 +112,8 @@ export async function processRecurringInDb(
 }
 
 export async function deleteRecurringFromDb(id: string): Promise<string> {
-  const response = await fetch(`/api/recurring/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/recurring/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: DELETE_HEADERS,
   });
   const data = await parseJsonResponse<{ deletedId: string }>(response);
@@ -128,9 +123,8 @@ export async function deleteRecurringFromDb(id: string): Promise<string> {
 // --- Financial Goals ---
 
 export async function fetchGoalsFromDb(): Promise<FinancialGoal[]> {
-  const response = await fetch('/api/goals', {
+  const response = await apiFetch('/api/goals', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ goals: FinancialGoal[] }>(response);
@@ -140,9 +134,8 @@ export async function fetchGoalsFromDb(): Promise<FinancialGoal[]> {
 export async function createGoalInDb(
   payload: GoalPayload
 ): Promise<FinancialGoal> {
-  const response = await fetch('/api/goals', {
+  const response = await apiFetch('/api/goals', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -154,9 +147,8 @@ export async function updateGoalInDb(
   id: string,
   payload: GoalPayload
 ): Promise<FinancialGoal> {
-  const response = await fetch(`/api/goals/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/goals/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -168,9 +160,8 @@ export async function contributeGoalInDb(
   id: string,
   amount: number
 ): Promise<FinancialGoal> {
-  const response = await fetch(`/api/goals/${encodeURIComponent(id)}/contribute`, {
+  const response = await apiFetch(`/api/goals/${encodeURIComponent(id)}/contribute`, {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify({ amount }),
   });
@@ -179,9 +170,8 @@ export async function contributeGoalInDb(
 }
 
 export async function deleteGoalFromDb(id: string): Promise<string> {
-  const response = await fetch(`/api/goals/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/goals/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: DELETE_HEADERS,
   });
   const data = await parseJsonResponse<{ deletedId: string }>(response);
@@ -191,9 +181,8 @@ export async function deleteGoalFromDb(id: string): Promise<string> {
 // --- Loans & EMIs ---
 
 export async function fetchLoansFromDb(): Promise<LoanItem[]> {
-  const response = await fetch('/api/loans', {
+  const response = await apiFetch('/api/loans', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ loans: LoanItem[] }>(response);
@@ -201,9 +190,8 @@ export async function fetchLoansFromDb(): Promise<LoanItem[]> {
 }
 
 export async function createLoanInDb(payload: LoanPayload): Promise<LoanItem> {
-  const response = await fetch('/api/loans', {
+  const response = await apiFetch('/api/loans', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -215,9 +203,8 @@ export async function updateLoanInDb(
   id: string,
   payload: LoanPayload
 ): Promise<LoanItem> {
-  const response = await fetch(`/api/loans/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/loans/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -229,9 +216,8 @@ export async function payLoanEmiInDb(
   id: string,
   options?: { date?: string; logAsExpense?: boolean }
 ): Promise<{ loan: LoanItem; createdExpense: Expense | null }> {
-  const response = await fetch(`/api/loans/${encodeURIComponent(id)}/pay-emi`, {
+  const response = await apiFetch(`/api/loans/${encodeURIComponent(id)}/pay-emi`, {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(options ?? {}),
   });
@@ -241,9 +227,8 @@ export async function payLoanEmiInDb(
 }
 
 export async function deleteLoanFromDb(id: string): Promise<string> {
-  const response = await fetch(`/api/loans/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/loans/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: DELETE_HEADERS,
   });
   const data = await parseJsonResponse<{ deletedId: string }>(response);

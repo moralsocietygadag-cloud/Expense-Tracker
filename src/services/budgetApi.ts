@@ -1,12 +1,11 @@
 import { BudgetRecord } from '../types/expense';
-import { MUTATION_HEADERS, parseJsonResponse } from './apiClient';
+import { apiFetch, MUTATION_HEADERS, parseJsonResponse } from './apiClient';
 
 export const MONTHLY_BUDGET_CATEGORY_KEY = '__monthly__';
 
 export async function fetchBudgetsFromDb(): Promise<BudgetRecord[]> {
-  const response = await fetch('/api/budgets', {
+  const response = await apiFetch('/api/budgets', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ budgets: BudgetRecord[] }>(response);
@@ -18,9 +17,8 @@ export async function upsertBudgetInDb(payload: {
   categoryId?: string;
   amount: number;
 }): Promise<BudgetRecord> {
-  const response = await fetch('/api/budgets', {
+  const response = await apiFetch('/api/budgets', {
     method: 'PUT',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify({
       monthKey: payload.monthKey,
@@ -40,9 +38,8 @@ export async function deleteBudgetFromDb(payload: {
     monthKey: payload.monthKey,
     categoryId: payload.categoryId ?? MONTHLY_BUDGET_CATEGORY_KEY,
   });
-  const response = await fetch(`/api/budgets?${params.toString()}`, {
+  const response = await apiFetch(`/api/budgets?${params.toString()}`, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',

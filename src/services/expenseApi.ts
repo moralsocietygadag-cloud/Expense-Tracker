@@ -1,5 +1,6 @@
 import { Expense } from '../types/expense';
 import {
+  apiFetch,
   MUTATION_HEADERS,
   parseJsonResponse,
   UnauthorizedError,
@@ -23,9 +24,8 @@ export async function fetchExpensesFromDb(range?: {
   if (range?.from) params.set('from', range.from);
   if (range?.to) params.set('to', range.to);
   const query = params.toString();
-  const response = await fetch(query ? `/api/expenses?${query}` : '/api/expenses', {
+  const response = await apiFetch(query ? `/api/expenses?${query}` : '/api/expenses', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ expenses: Expense[] }>(response);
@@ -35,9 +35,8 @@ export async function fetchExpensesFromDb(range?: {
 export async function createExpenseInDb(
   payload: ExpensePayload
 ): Promise<Expense> {
-  const response = await fetch('/api/expenses', {
+  const response = await apiFetch('/api/expenses', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -49,9 +48,8 @@ export async function updateExpenseInDb(
   id: string,
   payload: ExpensePayload
 ): Promise<Expense> {
-  const response = await fetch(`/api/expenses/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/expenses/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -60,9 +58,8 @@ export async function updateExpenseInDb(
 }
 
 export async function deleteExpenseFromDb(id: string): Promise<string> {
-  const response = await fetch(`/api/expenses/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/expenses/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
@@ -76,9 +73,8 @@ export async function reassignExpenseCategoryInDb(
   fromCategoryId: string,
   toCategoryId: string
 ): Promise<number> {
-  const response = await fetch('/api/expenses/reassign-category', {
+  const response = await apiFetch('/api/expenses/reassign-category', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify({ fromCategoryId, toCategoryId }),
   });

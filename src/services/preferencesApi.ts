@@ -1,5 +1,5 @@
 import { Category } from '../types/expense';
-import { MUTATION_HEADERS, parseJsonResponse } from './apiClient';
+import { apiFetch, MUTATION_HEADERS, parseJsonResponse } from './apiClient';
 
 const DELETE_HEADERS = {
   Accept: 'application/json',
@@ -7,9 +7,8 @@ const DELETE_HEADERS = {
 };
 
 export async function fetchCustomCategoriesFromDb(): Promise<Category[]> {
-  const response = await fetch('/api/categories', {
+  const response = await apiFetch('/api/categories', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ categories: Category[] }>(response);
@@ -21,9 +20,8 @@ export async function upsertCustomCategoryInDb(payload: {
   name: string;
   color: string;
 }): Promise<Category> {
-  const response = await fetch('/api/categories', {
+  const response = await apiFetch('/api/categories', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -32,9 +30,8 @@ export async function upsertCustomCategoryInDb(payload: {
 }
 
 export async function deleteCustomCategoryFromDb(id: string): Promise<string> {
-  const response = await fetch(`/api/categories/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/categories/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: DELETE_HEADERS,
   });
   const data = await parseJsonResponse<{ deletedId: string }>(response);
@@ -42,9 +39,8 @@ export async function deleteCustomCategoryFromDb(id: string): Promise<string> {
 }
 
 export async function fetchAvailableBalanceFromDb(): Promise<number | null> {
-  const response = await fetch('/api/profile/balance', {
+  const response = await apiFetch('/api/profile/balance', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ availableBalance: number | null }>(
@@ -58,9 +54,8 @@ export async function fetchAvailableBalanceFromDb(): Promise<number | null> {
 export async function saveAvailableBalanceInDb(
   amount: number | null
 ): Promise<number | null> {
-  const response = await fetch('/api/profile/balance', {
+  const response = await apiFetch('/api/profile/balance', {
     method: 'PUT',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify({ amount }),
   });

@@ -1,3 +1,23 @@
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+export const API_BASE_URL = rawApiBase.replace(/\/+$/, '');
+
+export const API_CREDENTIALS: RequestCredentials = API_BASE_URL
+  ? 'include'
+  : 'same-origin';
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}${normalizedPath}`;
+}
+
+export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(apiUrl(path), {
+    ...init,
+    credentials: init.credentials ?? API_CREDENTIALS,
+  });
+}
+
 export class UnauthorizedError extends Error {
   constructor(message = 'Your session has expired. Please sign in again.') {
     super(message);

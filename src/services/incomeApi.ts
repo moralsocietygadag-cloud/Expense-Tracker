@@ -1,5 +1,5 @@
 import { Income } from '../types/expense';
-import { MUTATION_HEADERS, parseJsonResponse } from './apiClient';
+import { apiFetch, MUTATION_HEADERS, parseJsonResponse } from './apiClient';
 
 export interface IncomePayload {
   source: string;
@@ -17,9 +17,8 @@ export async function fetchIncomesFromDb(range?: {
   if (range?.from) params.set('from', range.from);
   if (range?.to) params.set('to', range.to);
   const query = params.toString();
-  const response = await fetch(query ? `/api/incomes?${query}` : '/api/incomes', {
+  const response = await apiFetch(query ? `/api/incomes?${query}` : '/api/incomes', {
     method: 'GET',
-    credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
   const data = await parseJsonResponse<{ incomes: Income[] }>(response);
@@ -27,9 +26,8 @@ export async function fetchIncomesFromDb(range?: {
 }
 
 export async function createIncomeInDb(payload: IncomePayload): Promise<Income> {
-  const response = await fetch('/api/incomes', {
+  const response = await apiFetch('/api/incomes', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -41,9 +39,8 @@ export async function updateIncomeInDb(
   id: string,
   payload: IncomePayload
 ): Promise<Income> {
-  const response = await fetch(`/api/incomes/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/incomes/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
@@ -52,9 +49,8 @@ export async function updateIncomeInDb(
 }
 
 export async function deleteIncomeFromDb(id: string): Promise<string> {
-  const response = await fetch(`/api/incomes/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/incomes/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',

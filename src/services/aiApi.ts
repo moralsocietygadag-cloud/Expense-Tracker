@@ -1,13 +1,12 @@
 import { ExpenseDraft } from '../components/Modals';
-import { MUTATION_HEADERS, parseJsonResponse } from './apiClient';
+import { apiFetch, MUTATION_HEADERS, parseJsonResponse } from './apiClient';
 
 export async function askFinancialAssistant(
   question: string,
   monthKey: string
 ): Promise<string> {
-  const response = await fetch('/api/ai/assistant', {
+  const response = await apiFetch('/api/ai/assistant', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify({ question, monthKey }),
   });
@@ -20,9 +19,8 @@ export async function scanReceiptImage(payload: {
   mimeType: string;
   categories: { id: string; name: string }[];
 }): Promise<{ draft: ExpenseDraft; note: string }> {
-  const response = await fetch('/api/ai/scan-receipt', {
+  const response = await apiFetch('/api/ai/scan-receipt', {
     method: 'POST',
-    credentials: 'same-origin',
     headers: MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });

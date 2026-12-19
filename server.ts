@@ -358,6 +358,100 @@ function getBearerToken(req: Request): string | null {
   return match ? match[1].trim() : null;
 }
 
+function getAllowedCorsOrigins(): Set<string> {
+  const allowed = new Set<string>();
+  const addOrigin = (raw: string | undefined) => {
+    const trimmed = raw?.trim();
+    if (!trimmed || trimmed === 'MY_APP_URL') return;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        allowed.add(parsed.origin.toLowerCase());
+      }
+    } catch {
+      // Ignore malformed origin entries
+    }
+  };
+
+  addOrigin(process.env.APP_URL);
+  const configuredList = process.env.CORS_ALLOWED_ORIGINS?.split(',') ?? [];
+  for (const item of configuredList) {
+    addOrigin(item);
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    addOrigin('http://localhost:3000');
+    addOrigin('http://127.0.0.1:3000');
+    addOrigin('http://localhost:5173');
+    addOrigin('http://127.0.0.1:5173');
+  }
+
+  return allowed;
+}
+
+function getRequestExpectedHost(req: Request): string {
+  return (
+    req.get('x-forwarded-host')?.split(',')[0].trim() ||
+    req.get('host')?.trim() ||
+    ''
+  ).toLowerCase();
+}
+
+function isAllowedOriginForRequest(
+  origin: string,
+  req: Request,
+  allowedOrigins: Set<string>
+): boolean {
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+    const normalizedOrigin = parsed.origin.toLowerCase();
+    if (allowedOrigins.has(normalizedOrigin)) {
+      return true;
+    }
+    const expectedHost = getRequestExpectedHost(req);
+    return Boolean(expectedHost && parsed.host.toLowerCase() === expectedHost);
+  } catch {
+    return false;
+  }
+}
+
+function apiCorsMiddleware(req: Request, res: Response, next: NextFunction) {
+  const origin = req.get('origin');
+  if (!origin) {
+    return next();
+  }
+
+  res.setHeader('Vary', 'Origin');
+  const allowedOrigins = getAllowedCorsOrigins();
+  if (!isAllowedOriginForRequest(origin, req, allowedOrigins)) {
+    if (req.method === 'OPTIONS') {
+      return res.status(403).json({ error: 'Origin not allowed by CORS.' });
+    }
+    return res.status(403).json({ error: 'Origin not allowed by CORS.' });
+  }
+
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader(
+    'Access-Control-Allow-Methods',
+    'GET, POST, PUT, DELETE, OPTIONS'
+  );
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Accept, Authorization, X-Requested-With'
+  );
+  res.setHeader('Access-Control-Max-Age', '600');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
+  return next();
+}
+
 function verifyMutationCsrf(req: Request, res: Response, next: NextFunction) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
     return next();
@@ -369,22 +463,10 @@ function verifyMutationCsrf(req: Request, res: Response, next: NextFunction) {
   }
 
   const origin = req.get('origin');
-  const expectedHost = (
-    req.get('x-forwarded-host')?.split(',')[0].trim() ||
-    req.get('host') ||
-    ''
-  ).toLowerCase();
+  const allowedOrigins = getAllowedCorsOrigins();
 
   if (origin) {
-    if (!expectedHost) {
-      return res.status(403).json({ error: 'Invalid request origin.' });
-    }
-    try {
-      const originHost = new URL(origin).host.toLowerCase();
-      if (originHost !== expectedHost) {
-        return res.status(403).json({ error: 'Invalid request origin.' });
-      }
-    } catch {
+    if (!isAllowedOriginForRequest(origin, req, allowedOrigins)) {
       return res.status(403).json({ error: 'Invalid request origin.' });
     }
   }
@@ -405,7 +487,11 @@ function getSafeRedirectOrigin(req: Request): string {
     try {
       const parsed = new URL(configured);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return parsed.origin;
+        // Preserve subdirectory path (e.g., /Expense-Tracker/ on GitHub Pages)
+        const cleanPath = parsed.pathname.replace(/\/+$/, '');
+        return cleanPath && cleanPath !== '/'
+          ? `${parsed.origin}${cleanPath}/`
+          : parsed.origin;
       }
     } catch {
       // Fall back to request host
@@ -1288,6 +1374,7 @@ async function startServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+  app.use('/api', apiCorsMiddleware);
   const jsonStandard = express.json({ limit: '100kb' });
   const jsonReceiptScan = express.json({ limit: '6mb' });
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -4255,10 +4342,18 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const distIndex = path.join(distDir, 'index.html');
+    if (fs.existsSync(distIndex)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req: Request, res: Response) => {
+        res.sendFile(distIndex);
+      });
+    } else {
+      // Backend-only deployment (e.g., Render API service paired with GitHub Pages frontend)
+      app.get('/', (_req: Request, res: Response) => {
+        res.json({ ok: true, service: 'Expense Tracker API' });
+      });
+    }
   }
 
   // Global error handler returning safe JSON instead of Express HTML stack traces
