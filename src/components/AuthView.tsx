@@ -166,8 +166,8 @@ export function AuthView({
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
     if (password !== confirmPassword) {
@@ -238,8 +238,8 @@ export function AuthView({
     e.preventDefault();
     if (isSubmitting) return;
 
-    if (password.length < 6) {
-      setError('New password must be at least 6 characters long.');
+    if (password.length < 8) {
+      setError('New password must be at least 8 characters long.');
       return;
     }
     if (password !== confirmPassword) {
@@ -571,13 +571,13 @@ export function AuthView({
                     id="register-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (error) setError('');
                     }}
-                    placeholder="At least 6 characters"
+                    placeholder="At least 8 characters"
                     required
                     className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
                   />
@@ -612,7 +612,7 @@ export function AuthView({
                     id="register-confirm-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
-                    minLength={6}
+                    minLength={8}
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value);
@@ -716,13 +716,13 @@ export function AuthView({
                     id="reset-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (error) setError('');
                     }}
-                    placeholder="At least 6 characters"
+                    placeholder="At least 8 characters"
                     required
                     className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
                   />
@@ -757,7 +757,7 @@ export function AuthView({
                     id="reset-confirm-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
-                    minLength={6}
+                    minLength={8}
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value);

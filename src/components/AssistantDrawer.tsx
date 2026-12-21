@@ -222,7 +222,7 @@ export function AssistantDrawer({
           </form>
           <p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
             <ShieldCheck className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-            <span>Only anonymized totals &amp; categories are shared with Gemini AI.</span>
+            <span>Your monthly summary, account/goal/loan labels &amp; recent titles are sent to Gemini AI via our backend.</span>
           </p>
         </div>
       </div>

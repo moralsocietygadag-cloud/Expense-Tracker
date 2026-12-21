@@ -160,6 +160,7 @@ import {
   getTodayISO,
 } from './utils/formatters';
 import {
+  clearCachedUserPreferences,
   hasMigratedToDb,
   loadBalance,
   loadBudgets,
@@ -702,11 +703,15 @@ export default function App() {
   async function handleLogout() {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
+    const currentUserId = authUser?.id;
     try {
       await logoutSession();
     } catch {
       // Proceed to clear client session state even if network call fails
     } finally {
+      if (currentUserId) {
+        clearCachedUserPreferences(currentUserId);
+      }
       resetClientSessionState('You have been logged out securely.');
       setInitialAuthMode('login');
       setIsLoggingOut(false);

@@ -9,11 +9,42 @@ export default defineConfig(() => {
     process.env.VITE_BASE_PATH ||
     (process.env.GITHUB_ACTIONS ? '/Expense-Tracker/' : '/');
 
+  const apiOrigin = (() => {
+    const raw = (process.env.VITE_API_BASE_URL || '').trim();
+    if (!raw) return '';
+    try {
+      return new URL(raw).origin;
+    } catch {
+      return '';
+    }
+  })();
+
+  const cspDirectives = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob:",
+    `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+
   return {
     base: basePath,
     plugins: [
       react(),
       tailwindcss(),
+      // Inject a production CSP meta tag only in built output so Vite dev HMR keeps working
+      {
+        name: 'inject-production-csp',
+        apply: 'build',
+        transformIndexHtml(html: string): string {
+          const metaTag = `<meta http-equiv="Content-Security-Policy" content="${cspDirectives}" />`;
+          return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    ${metaTag}`);
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

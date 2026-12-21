@@ -24,6 +24,16 @@ export function markMigratedToDb(userId: string): void {
   }
 }
 
+export function clearCachedUserPreferences(userId: string): void {
+  try {
+    window.localStorage.removeItem(getScopedKey(STORAGE_KEYS.categories, userId));
+    window.localStorage.removeItem(getScopedKey(STORAGE_KEYS.budgets, userId));
+    window.localStorage.removeItem(getScopedKey(STORAGE_KEYS.balance, userId));
+  } catch {
+    // Ignore storage errors gracefully
+  }
+}
+
 function getScopedKey(baseKey: string, userId?: string): string {
   return userId ? `${baseKey}_${userId}` : baseKey;
 }

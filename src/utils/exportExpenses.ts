@@ -259,7 +259,7 @@ export async function downloadFinancialExcelReport(options: {
   availableBalance?: number | null;
   filename?: string;
 }): Promise<number> {
-  const XLSX = await import('xlsx');
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const {
     title,
     periodLabel,
@@ -317,24 +317,48 @@ export async function downloadFinancialExcelReport(options: {
     }),
   ];
 
-  const wb = XLSX.utils.book_new();
-  const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
-  const wsCats = XLSX.utils.aoa_to_sheet(categoryRows);
-  const wsTx = XLSX.utils.aoa_to_sheet(txRows);
-
-  wsSummary['!cols'] = [{ wch: 26 }, { wch: 28 }];
-  wsCats['!cols'] = [{ wch: 22 }, { wch: 14 }, { wch: 18 }, { wch: 12 }];
-  wsTx['!cols'] = [{ wch: 14 }, { wch: 36 }, { wch: 18 }, { wch: 16 }];
-
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
-  XLSX.utils.book_append_sheet(wb, wsCats, 'Category Breakdown');
-  XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
+  const toCells = (rows: (string | number)[][], headerRow = false) =>
+    rows.map((row, rowIdx) =>
+      row.map((val) => {
+        if (typeof val === 'number') {
+          return {
+            value: val,
+            type: Number as NumberConstructor,
+            fontWeight: headerRow && rowIdx === 0 ? ('bold' as const) : undefined,
+          };
+        }
+        const safeStr = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+        return {
+          value: safeStr,
+          type: String as StringConstructor,
+          fontWeight: headerRow && rowIdx === 0 ? ('bold' as const) : undefined,
+        };
+      })
+    );
 
   const safeSlug = periodLabel
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  XLSX.writeFile(wb, filename ?? `expense-report-${safeSlug || 'statement'}.xlsx`);
+
+  await writeXlsxFile([
+    {
+      sheet: 'Summary',
+      data: toCells(summaryRows),
+      columns: [{ width: 28 }, { width: 30 }],
+    },
+    {
+      sheet: 'Category Breakdown',
+      data: toCells(categoryRows, true),
+      columns: [{ width: 22 }, { width: 14 }, { width: 18 }, { width: 12 }],
+    },
+    {
+      sheet: 'Transactions',
+      data: toCells(txRows, true),
+      columns: [{ width: 14 }, { width: 36 }, { width: 18 }, { width: 16 }],
+    },
+  ]).toFile(filename ?? `expense-report-${safeSlug || 'statement'}.xlsx`);
+
   return sorted.length;
 }
 
