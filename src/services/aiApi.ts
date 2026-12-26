@@ -27,6 +27,19 @@ export async function scanReceiptImage(payload: {
   return parseJsonResponse<{ draft: ExpenseDraft; note: string }>(response);
 }
 
+export async function parseVoiceExpense(payload: {
+  transcript: string;
+  categories: { id: string; name: string }[];
+  accounts: { id: string; name: string }[];
+}): Promise<{ draft: ExpenseDraft; note: string }> {
+  const response = await apiFetch('/api/ai/parse-voice-expense', {
+    method: 'POST',
+    headers: MUTATION_HEADERS,
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse<{ draft: ExpenseDraft; note: string }>(response);
+}
+
 export async function prepareReceiptImageForUpload(file: File): Promise<{
   imageBase64: string;
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';

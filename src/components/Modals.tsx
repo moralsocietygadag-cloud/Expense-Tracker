@@ -1,11 +1,12 @@
-import { ChangeEvent, FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { Camera, Loader2, Plus, X } from 'lucide-react';
+import { ChangeEvent, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Camera, Loader2, Mic, MicOff, Plus, X } from 'lucide-react';
 import { DatePicker } from './DatePicker';
 import {
   CATEGORY_COLOR_OPTIONS,
   resolveCategoryId,
 } from '../constants/categories';
 import {
+  parseVoiceExpense,
   prepareReceiptImageForUpload,
   scanReceiptImage,
 } from '../services/aiApi';
@@ -98,6 +99,7 @@ interface ExpenseFormModalProps {
   isOpen: boolean;
   editingExpense: Expense | null;
   initialDraft?: ExpenseDraft | null;
+  autoStartVoice?: boolean;
   categories: Category[];
   accounts?: FinancialAccount[];
   onClose: () => void;
@@ -117,12 +119,53 @@ interface ExpenseFormModalProps {
     | { ok: boolean; category?: Category; error?: string };
 }
 
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error?: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
 const QUICK_AMOUNTS = [100, 250, 500, 1000];
 
 export function ExpenseFormModal({
   isOpen,
   editingExpense,
   initialDraft = null,
+  autoStartVoice = false,
   categories,
   accounts = [],
   onClose,
@@ -139,10 +182,18 @@ export function ExpenseFormModal({
   const [smartHint, setSmartHint] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isScanningReceipt, setIsScanningReceipt] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [isParsingVoice, setIsParsingVoice] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const transcriptRef = useRef('');
+  const voiceHandledRef = useRef(false);
   const categoriesRef = useRef(categories);
   categoriesRef.current = categories;
+  const accountsRef = useRef(accounts);
+  accountsRef.current = accounts;
 
   const [showNewCat, setShowNewCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -177,10 +228,179 @@ export function ExpenseFormModal({
     setSmartHint('');
     setIsSubmitting(false);
     setIsScanningReceipt(false);
+    setIsListening(false);
+    setIsParsingVoice(false);
+    setLiveTranscript('');
+    transcriptRef.current = '';
+    voiceHandledRef.current = false;
     setShowNewCat(false);
     setNewCatName('');
     setNewCatError('');
   }, [isOpen, editingExpense, initialDraft]);
+
+  const stopVoiceListening = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors if already ended
+      }
+    }
+  }, []);
+
+  const submitVoiceTranscript = useCallback(
+    async (spokenText: string) => {
+      const cleaned = spokenText.trim();
+      if (!cleaned || voiceHandledRef.current) return;
+      voiceHandledRef.current = true;
+      setIsParsingVoice(true);
+      setError('');
+      setSmartHint(`Parsing "${cleaned}" with Gemini AI...`);
+      try {
+        const result = await parseVoiceExpense({
+          transcript: cleaned,
+          categories: categoriesRef.current.map((c) => ({ id: c.id, name: c.name })),
+          accounts: accountsRef.current.map((a) => ({ id: a.id, name: a.name })),
+        });
+        setName(result.draft.name);
+        setAmount(String(result.draft.amount));
+        const catMap = new Map(categoriesRef.current.map((c) => [c.id, c]));
+        setCategoryId(resolveCategoryId(result.draft.categoryId, catMap));
+        if (result.draft.date) {
+          setDate(result.draft.date);
+        }
+        if (result.draft.accountId) {
+          setAccountId(result.draft.accountId);
+        }
+        setSmartHint(
+          `Heard: "${cleaned}" — ${result.note || 'Review details before saving.'}`
+        );
+      } catch (err) {
+        if (err instanceof UnauthorizedError) {
+          onUnauthorized?.();
+          return;
+        }
+        setSmartHint('');
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not parse voice expense.'
+        );
+      } finally {
+        setIsParsingVoice(false);
+        setLiveTranscript('');
+      }
+    },
+    [onUnauthorized]
+  );
+
+  const startVoiceListening = useCallback(() => {
+    if (isListening || isParsingVoice || isScanningReceipt || isSubmitting) {
+      return;
+    }
+    const SpeechRecognitionCtor = getSpeechRecognitionConstructor();
+    if (!SpeechRecognitionCtor) {
+      setError(
+        'Voice input is not supported in this browser. Try Chrome, Edge, or Safari, or enter details manually.'
+      );
+      return;
+    }
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {
+        // Ignore
+      }
+    }
+
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    transcriptRef.current = '';
+    voiceHandledRef.current = false;
+    setError('');
+    setSmartHint('');
+    setLiveTranscript('');
+    setIsListening(true);
+
+    recognition.onresult = (event) => {
+      let combined = '';
+      let hasFinal = false;
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        combined += res[0]?.transcript ?? '';
+        if (res.isFinal) {
+          hasFinal = true;
+        }
+      }
+      const trimmed = combined.trim();
+      transcriptRef.current = trimmed;
+      setLiveTranscript(trimmed);
+      if (hasFinal && trimmed) {
+        recognition.stop();
+      }
+    };
+
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      recognitionRef.current = null;
+      const code = event.error ?? '';
+      if (code === 'aborted') return;
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        setError(
+          'Microphone access was denied. Please allow microphone permission in your browser.'
+        );
+      } else if (code === 'no-speech') {
+        setError('No speech detected. Please tap Speak Expense and try again.');
+      } else {
+        setError('Voice recognition encountered an error. Please try again.');
+      }
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+      const finalSpoken = transcriptRef.current.trim();
+      if (finalSpoken && !voiceHandledRef.current) {
+        void submitVoiceTranscript(finalSpoken);
+      }
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      recognitionRef.current = null;
+      setError('Could not start microphone. Please try again.');
+    }
+  }, [
+    isListening,
+    isParsingVoice,
+    isScanningReceipt,
+    isSubmitting,
+    submitVoiceTranscript,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {
+          // Ignore
+        }
+        recognitionRef.current = null;
+      }
+      return;
+    }
+    if (autoStartVoice && !editingExpense) {
+      startVoiceListening();
+    }
+  }, [isOpen, autoStartVoice, editingExpense, startVoiceListening]);
 
   if (!isOpen) return null;
 
@@ -288,8 +508,11 @@ export function ExpenseFormModal({
       isOpen={isOpen}
       labelledBy="expense-modal-title"
       maxWidthClass="max-w-lg"
-      isBusy={isSubmitting || isScanningReceipt}
-      onClose={onClose}
+      isBusy={isSubmitting || isScanningReceipt || isParsingVoice}
+      onClose={() => {
+        if (isListening) stopVoiceListening();
+        onClose();
+      }}
     >
       <div className="flex items-center justify-between border-b border-slate-100 pb-4">
         <div>
@@ -309,8 +532,11 @@ export function ExpenseFormModal({
         </div>
         <button
           type="button"
-          onClick={onClose}
-          disabled={isSubmitting || isScanningReceipt}
+          onClick={() => {
+            if (isListening) stopVoiceListening();
+            onClose();
+          }}
+          disabled={isSubmitting || isScanningReceipt || isParsingVoice}
           aria-label="Close expense dialog"
           className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
         >
@@ -332,7 +558,7 @@ export function ExpenseFormModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={isScanningReceipt || isSubmitting}
+                disabled={isScanningReceipt || isSubmitting || isListening || isParsingVoice}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-50"
               >
                 {isScanningReceipt ? (
@@ -342,7 +568,49 @@ export function ExpenseFormModal({
                 )}
                 <span>{isScanningReceipt ? 'Scanning...' : 'Scan Receipt'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={isListening ? stopVoiceListening : startVoiceListening}
+                disabled={isScanningReceipt || isSubmitting || isParsingVoice}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors disabled:opacity-50 ${
+                  isListening
+                    ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {isParsingVoice ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-700" aria-hidden="true" />
+                ) : isListening ? (
+                  <MicOff className="h-3.5 w-3.5 animate-pulse text-red-600" aria-hidden="true" />
+                ) : (
+                  <Mic className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+                )}
+                <span>
+                  {isParsingVoice
+                    ? 'Parsing Voice...'
+                    : isListening
+                      ? 'Stop Listening'
+                      : 'Speak Expense'}
+                </span>
+              </button>
             </div>
+
+            {isListening && (
+              <div className="rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-900">
+                <div className="flex items-center gap-2 font-medium">
+                  <span className="h-2 w-2 animate-ping rounded-full bg-red-600" />
+                  <span>
+                    Listening... Say something like &ldquo;Lunch 250 rupees today&rdquo;
+                  </span>
+                </div>
+                {liveTranscript && (
+                  <p className="mt-1 italic text-slate-700">
+                    &ldquo;{liveTranscript}&rdquo;
+                  </p>
+                )}
+              </div>
+            )}
 
             {smartHint && (
               <p className="rounded-lg border border-teal-100 bg-teal-50/70 px-3 py-1.5 text-xs text-teal-900">
